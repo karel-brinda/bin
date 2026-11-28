@@ -4,8 +4,8 @@ set -euo pipefail
 # Paperpile Chrome extension ID
 EXT_ID="bomfdkbfpdhijjbeoicnfhjbdhncfhig"
 
-# Chrome version only affects the CRX request format
-CHROME_VERSION="122.0.0.0"
+# Browser version reported to the update server; too old a value may get an outdated or no CRX
+CHROME_VERSION="140.0.0.0"
 
 BASE_DIR="$HOME/Paperpile"
 EXT_DIR="$BASE_DIR/paperpile_extension"
