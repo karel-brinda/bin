@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+
+set -e
+set -o pipefail
+set -u
+
+mise bootstrap packages upgrade --manager brew-cask -y
