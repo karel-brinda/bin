@@ -128,6 +128,13 @@ else
 		unset brew_bin
 	fi
 
+	# Mise's brew/brew-cask backends install into /opt/homebrew on both Apple
+	# Silicon and Intel macOS even when Homebrew itself is not installed.
+	if [ "$(uname)" = "Darwin" ]; then
+		path.prepend /opt/homebrew/sbin
+		path.prepend /opt/homebrew/bin
+	fi
+
 	path.prepend "$HOME/.pixi/bin"
 	path.prepend "$HOME/miniconda/bin"
 
