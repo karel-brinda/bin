@@ -11,9 +11,18 @@ agent runs commit as that agent and your own identity stays as it is:
   Codex         ~/.codex/config.toml       [shell_environment_policy.set]
   Gemini CLI    ~/.gemini/.env             KEY="value" lines
 
+For Claude Code it also sets "attribution": {"commit": "", "pr": ""}, which
+stops Claude from adding a Co-Authored-By trailer to commit messages and a
+"Generated with Claude Code" line to pull request descriptions. An existing
+attribution.commitTrailers or deprecated includeCoAuthoredBy is set to false.
+
+Codex's own "Co-authored-by: Codex" trailer cannot be turned off here: it is a
+ChatGPT workspace policy that Codex fetches when it starts, with no
+config.toml setting (checked in codex-cli 0.172.0).
+
 CLAUDE_CONFIG_DIR, CODEX_HOME, and GEMINI_CLI_HOME relocate these files, as
 they do for the agents. Other settings and comments are kept, each changed file
-is first copied to FILE.bak.YYYYMMDD-HHMMSS, and running again changes nothing.
+is first copied to FILE.YYYYMMDD-HHMMSS.bak, and running again changes nothing.
 Global and repository Git configuration is never touched.
 
 Verify (restart the agents first): ask each agent to run
@@ -43,6 +52,10 @@ IDENTITIES = collections.OrderedDict([
 ])
 
 KEYS = ("GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL")
+
+# Claude Code "attribution" keys; "" hides the Co-Authored-By trailer (commit)
+# and the "Generated with Claude Code" line (pr).
+CLAUDE_ATTRIBUTION = ("commit", "pr")
 
 
 class ConfigError(Exception):
@@ -82,11 +95,27 @@ def update_claude(text, wanted):
     env = data.setdefault("env", collections.OrderedDict())
     if not isinstance(env, dict):
         raise ConfigError('"env" is not a JSON object')
+    attribution = data.setdefault("attribution", collections.OrderedDict())
+    if not isinstance(attribution, dict):
+        raise ConfigError('"attribution" is not a JSON object')
     changes = []
     for key, value in wanted.items():
         if env.get(key) != value:
             changes.append((key, env.get(key), value))
             env[key] = value
+    # The commit identity already names Claude, so drop its text attributions.
+    for key in CLAUDE_ATTRIBUTION:
+        if attribution.get(key) != "":
+            changes.append(("attribution." + key, attribution.get(key), ""))
+            attribution[key] = ""
+    # Switches that would bring the trailer back: commitTrailers overrides an
+    # empty "commit", and Claude Code without "attribution" support reads the
+    # deprecated includeCoAuthoredBy. Turned off where present, never added.
+    for obj, prefix, key in ((attribution, "attribution.", "commitTrailers"),
+                             (data, "", "includeCoAuthoredBy")):
+        if key in obj and obj[key] is not False:
+            changes.append((prefix + key, obj[key], False))
+            obj[key] = False
     if not changes:
         return text, changes
     return json.dumps(data, indent=2, ensure_ascii=False) + "\n", changes
@@ -260,10 +289,10 @@ def read_text(path):
 
 def backup(path):
     stamp = time.strftime("%Y%m%d-%H%M%S")
-    dest = "{}.bak.{}".format(path, stamp)
+    dest = "{}.{}.bak".format(path, stamp)
     n = 1
     while os.path.exists(dest):
-        dest = "{}.bak.{}.{}".format(path, stamp, n)
+        dest = "{}.{}.{}.bak".format(path, stamp, n)
         n += 1
     shutil.copy2(path, dest)
     return dest
@@ -293,6 +322,8 @@ NOTES = {
     "codex": [
         "applies to commands Codex runs; an include filter in [shell_environment_policy] "
         "would remove these variables",
+        "a Co-authored-by: Codex trailer is a ChatGPT workspace policy; "
+        "config.toml cannot turn it off",
     ],
     "gemini": [
         "loaded only in trusted folders and only when no .env is found first in the "
@@ -305,7 +336,11 @@ NOTES = {
 
 
 def describe(value):
-    return "(unset)" if value is None else value
+    if value is None:
+        return "(unset)"
+    if not isinstance(value, str) or value == "":
+        return json.dumps(value, ensure_ascii=False)
+    return value
 
 
 def main(argv):
@@ -360,7 +395,7 @@ def main(argv):
                 write_atomic(path, new_text, 0o600 if agent == "gemini" else 0o644)
             print("  {}{}: {}".format(prefix, action, path))
             for key, old, new in changes:
-                print("    {}: {} -> {}".format(key, describe(old), new))
+                print("    {}: {} -> {}".format(key, describe(old), describe(new)))
         for note in NOTES.get(agent, []):
             print("  note: {}".format(note))
 

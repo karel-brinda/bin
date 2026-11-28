@@ -28,6 +28,8 @@ CLAUDE = {
     "GIT_COMMITTER_EMAIL": "karel.brinda+claude@gmail.com",
 }
 
+ATTRIBUTION = {"commit": "", "pr": ""}
+
 CODEX_LINES = [
     'GIT_AUTHOR_NAME = "Karel Břinda\'s Codex"',
     'GIT_AUTHOR_EMAIL = "karel.brinda+codex@gmail.com"',
@@ -101,7 +103,7 @@ class Base(unittest.TestCase):
         return p.returncode, out.decode("utf-8"), err.decode("utf-8")
 
     def backups(self):
-        return sorted(p for p in self.snapshot() if ".bak." in os.path.basename(p))
+        return sorted(p for p in self.snapshot() if p.endswith(".bak"))
 
     def snapshot(self):
         result = {}
@@ -122,7 +124,7 @@ class FreshInstall(Base):
     def test_creates_all_three_files(self):
         code, out, err = self.run_script()
         self.assertEqual(code, 0, err)
-        self.assertEqual(json.loads(read(self.claude)), {"env": CLAUDE})
+        self.assertEqual(json.loads(read(self.claude)), {"env": CLAUDE, "attribution": ATTRIBUTION})
         self.assertEqual(read(self.codex),
                          "[shell_environment_policy.set]\n" + "\n".join(CODEX_LINES) + "\n")
         self.assertEqual(read(self.gemini), "\n".join(GEMINI_LINES) + "\n")
@@ -196,7 +198,7 @@ class ExistingFiles(Base):
 
         data = json.loads(read(self.claude))
         self.assertEqual(list(data), ["theme", "attribution", "env"])
-        self.assertEqual(data["attribution"], {"commit": ""})
+        self.assertEqual(data["attribution"], ATTRIBUTION)
         self.assertEqual(data["env"], dict(FOO="bar", **CLAUDE))
         self.assertIn("Břinda", read(self.claude))
 
@@ -215,14 +217,42 @@ class ExistingFiles(Base):
         self.assertEqual(os.stat(self.gemini).st_mode & 0o777, 0o640)
 
         self.assertIn("GIT_AUTHOR_EMAIL: old@example.com -> karel.brinda+claude@gmail.com", out)
+        self.assertIn('attribution.pr: (unset) -> ""', out)
         self.assertNotIn("not-a-real-key", out)
+
+    def test_claude_trailer_switches_are_turned_off(self):
+        write(self.claude, json.dumps({
+            "includeCoAuthoredBy": True,
+            "attribution": {"commit": "By Claude", "commitTrailers": True},
+        }))
+        code, out, err = self.run_script("claude")
+        self.assertEqual(code, 0, err)
+        data = json.loads(read(self.claude))
+        self.assertIs(data["includeCoAuthoredBy"], False)
+        self.assertEqual(data["attribution"],
+                         {"commit": "", "commitTrailers": False, "pr": ""})
+        self.assertIn("attribution.commit: By Claude -> \"\"", out)
+        self.assertIn("attribution.commitTrailers: true -> false", out)
+        self.assertIn("includeCoAuthoredBy: true -> false", out)
+        before = self.snapshot()
+        code, out, err = self.run_script("claude")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_non_object_attribution_is_refused(self):
+        write(self.claude, '{"attribution": false}\n')
+        before = self.snapshot()
+        code, _, err = self.run_script()
+        self.assertEqual(code, 1)
+        self.assertIn('"attribution" is not a JSON object', err)
+        self.assertEqual(self.snapshot(), before)
 
     def test_backups_hold_the_originals(self):
         self.run_script()
         backups = self.backups()
         self.assertEqual(len(backups), 3)
         for path in backups:
-            self.assertEqual(read(path), self.original[re.sub(r"\.bak\.[0-9-]+$", "", path)])
+            self.assertEqual(read(path), self.original[re.sub(r"\.[0-9-]+\.bak$", "", path)])
         self.run_script()
         self.assertEqual(self.backups(), backups)
 
