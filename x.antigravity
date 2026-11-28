@@ -20,5 +20,18 @@ if [[ ! -d "$dir" ]]; then
 fi
 
 dir=$(CDPATH= cd -P -- "$dir" && pwd -P)
+printf '%s' "$dir" | clip
 open -b com.google.antigravity
-printf '%s: select this folder in Antigravity: %s\n' "${0##*/}" "$dir"
+
+printf 'Workspace path copied to clipboard: %s\n' "$dir"
+
+cat <<'EOF'
+
+To open the workspace in Antigravity:
+  1. Press Cmd+K and select "New Project".
+  2. Click "Add Folder".
+  3. Press Cmd+Shift+G.
+  4. Press Cmd+V to paste the directory path.
+  5. Press Enter.
+  6. Confirm the folder selection.
+EOF
