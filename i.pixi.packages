@@ -8,7 +8,7 @@ pixi global install micromamba
 
 
 # Basic Unix tools
-pixi global install wget coreutils pv fd cmake parallel
+pixi global install wget coreutils pv fd-find cmake parallel
 pixi global install autoconf automake tmux htop
 pixi global install --expose gtime=time time
 pixi global install -c conda-forge -c bioconda rename
