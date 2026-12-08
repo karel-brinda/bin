@@ -62,8 +62,6 @@ alias cl5='cdlast 5'
 
 # custom directory aliases
 alias cg='cd "$GITDIR"'
-alias cgm='cd "$GITDIR"'
-alias cgg='cd "$GITDIR2"'
 alias cgb='cd ~/bin'
 
 # tmp directories
